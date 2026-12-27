@@ -1,0 +1,18 @@
+{
+  "homeassistant": "2026.11.0",
+  "updater": {
+    "version": "1.18.4",
+    "releaseNotes": "Marketplace compatibility. Adds issue tracker and IoT class metadata, local brand assets, root README, and validation workflows. The built-in updater now reads updater.json so the integration manifest remains valid for Home Assistant.",
+    "files": [
+      "__init__.py",
+      "climate.py",
+      "media_player.py",
+      "fan.py",
+      "light.py",
+      "controller.py",
+      "manifest.json",
+      "services.yaml",
+      "updater.json"
+    ]
+  }
+}

@@ -37,13 +37,40 @@ class HomeAssistantTest(unittest.IsolatedAsyncioTestCase):
 class ReleaseMetadataTests(unittest.TestCase):
     def test_release_versions_and_minimum_are_consistent(self):
         root = Path(__file__).resolve().parents[1]
+        component = root / "custom_components/smartir"
         manifest = json.loads(
-            (root / "custom_components/smartir/manifest.json").read_text(encoding="utf-8")
+            (component / "manifest.json").read_text(encoding="utf-8")
+        )
+        updater = json.loads(
+            (component / "updater.json").read_text(encoding="utf-8")
         )
         hacs = json.loads((root / "hacs.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["version"], smartir.VERSION)
-        self.assertEqual(manifest["updater"]["version"], smartir.VERSION)
-        self.assertEqual(manifest["homeassistant"], hacs["homeassistant"])
+        self.assertEqual(updater["updater"]["version"], smartir.VERSION)
+        self.assertEqual(smartir.MIN_HA_VERSION, hacs["homeassistant"])
+        self.assertEqual(updater["homeassistant"], hacs["homeassistant"])
+
+    def test_marketplace_metadata_is_present(self):
+        root = Path(__file__).resolve().parents[1]
+        component = root / "custom_components/smartir"
+        manifest = json.loads(
+            (component / "manifest.json").read_text(encoding="utf-8")
+        )
+        for key in (
+            "codeowners",
+            "documentation",
+            "domain",
+            "iot_class",
+            "issue_tracker",
+            "name",
+            "version",
+        ):
+            self.assertIn(key, manifest)
+        self.assertNotIn("homeassistant", manifest)
+        self.assertNotIn("updater", manifest)
+        self.assertTrue((root / "README.md").is_file())
+        self.assertTrue((root / "hacs.json").is_file())
+        self.assertTrue((component / "brand/icon.png").is_file())
 
 
 class SetupTests(HomeAssistantTest):
@@ -96,13 +123,13 @@ class UpdateTests(HomeAssistantTest):
             return web.Response(text="# updated file\n", status=self.download_status)
 
         app = web.Application()
-        app.router.add_get("/{branch}/manifest.json", manifest)
+        app.router.add_get("/{branch}/updater.json", manifest)
         app.router.add_get("/{branch}/nested/example.py", download)
         server = TestServer(app)
         await server.start_server()
         self.addAsyncCleanup(server.close)
         for name, value in (
-            ("MANIFEST_URL", str(server.make_url("/")) + "{}/manifest.json"),
+            ("UPDATER_URL", str(server.make_url("/")) + "{}/updater.json"),
             ("REMOTE_BASE_URL", str(server.make_url("/")) + "{}/"),
             ("COMPONENT_ABS_DIR", self.directory.name),
         ):

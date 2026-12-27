@@ -16,16 +16,16 @@ from homeassistant.const import (
     ATTR_FRIENDLY_NAME, __version__ as current_ha_version)
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.typing import ConfigType
-from homeassistant.loader import async_get_integration
 
 _LOGGER = logging.getLogger(__name__)
 
 DOMAIN = 'smartir'
-VERSION = '1.18.3'
-MANIFEST_URL = (
+VERSION = '1.18.4'
+MIN_HA_VERSION = '2026.11.0'
+UPDATER_URL = (
     "https://raw.githubusercontent.com/"
     "smartHomeHub/SmartIR/{}/"
-    "custom_components/smartir/manifest.json")
+    "custom_components/smartir/updater.json")
 REMOTE_BASE_URL = (
     "https://raw.githubusercontent.com/"
     "smartHomeHub/SmartIR/{}/"
@@ -46,13 +46,11 @@ CONFIG_SCHEMA = vol.Schema({
 
 async def async_setup(hass, config):
     """Set up the SmartIR component."""
-    integration = await async_get_integration(hass, DOMAIN)
-    min_ha_version = integration.manifest['homeassistant']
-    if AwesomeVersion(current_ha_version) < AwesomeVersion(min_ha_version):
+    if AwesomeVersion(current_ha_version) < AwesomeVersion(MIN_HA_VERSION):
         _LOGGER.error(
             "SmartIR requires Home Assistant %s or newer; running %s. "
             "Please update Home Assistant before loading SmartIR.",
-            min_ha_version, current_ha_version)
+            MIN_HA_VERSION, current_ha_version)
         return False
 
     conf = config.get(DOMAIN)
@@ -80,7 +78,7 @@ async def async_setup(hass, config):
 async def _update(hass, branch, do_update=False, notify_if_latest=True):
     try:
         async with aiohttp.ClientSession() as session:
-            async with session.get(MANIFEST_URL.format(branch)) as response:
+            async with session.get(UPDATER_URL.format(branch)) as response:
                 if response.status == 200:
                     
                     data = await response.json(content_type='text/plain')
