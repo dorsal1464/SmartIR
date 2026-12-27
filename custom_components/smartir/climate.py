@@ -17,7 +17,12 @@ from homeassistant.helpers.event import async_track_state_change_event
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.restore_state import RestoreEntity
 from . import COMPONENT_ABS_DIR, Helper
-from .controller import get_controller
+from .controller import (
+    ElectraESPHomeController,
+    SferaESPHomeController,
+    TornadoESPHomeController,
+    get_controller,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -27,6 +32,7 @@ DEFAULT_DELAY = 0.5
 CONF_UNIQUE_ID = 'unique_id'
 CONF_DEVICE_CODE = 'device_code'
 CONF_CONTROLLER_DATA = "controller_data"
+CONF_CONTROLLER = "controller"
 CONF_DELAY = "delay"
 CONF_TEMPERATURE_SENSOR = 'temperature_sensor'
 CONF_HUMIDITY_SENSOR = 'humidity_sensor'
@@ -45,6 +51,7 @@ PLATFORM_SCHEMA = PLATFORM_SCHEMA.extend({
     vol.Optional(CONF_NAME, default=DEFAULT_NAME): cv.string,
     vol.Required(CONF_DEVICE_CODE): cv.positive_int,
     vol.Required(CONF_CONTROLLER_DATA): cv.string,
+    vol.Optional(CONF_CONTROLLER): cv.string,
     vol.Optional(CONF_DELAY, default=DEFAULT_DELAY): cv.positive_float,
     vol.Optional(CONF_TEMPERATURE_SENSOR): cv.entity_id,
     vol.Optional(CONF_HUMIDITY_SENSOR): cv.entity_id,
@@ -103,6 +110,7 @@ class SmartIRClimate(ClimateEntity, RestoreEntity):
         self._unique_id = config.get(CONF_UNIQUE_ID)
         self._name = config.get(CONF_NAME)
         self._device_code = config.get(CONF_DEVICE_CODE)
+        self._controller_name = config.get(CONF_CONTROLLER)
         self._controller_data = config.get(CONF_CONTROLLER_DATA)
         self._delay = config.get(CONF_DELAY)
         self._temperature_sensor = config.get(CONF_TEMPERATURE_SENSOR)
@@ -127,6 +135,7 @@ class SmartIRClimate(ClimateEntity, RestoreEntity):
 
         self._target_temperature = self._min_temperature
         self._hvac_mode = HVACMode.OFF
+        self._last_hvac_mode = HVACMode.OFF
         self._current_fan_mode = self._fan_modes[0]
         self._current_swing_mode = None
         self._last_on_operation = None
@@ -151,7 +160,7 @@ class SmartIRClimate(ClimateEntity, RestoreEntity):
         #Init the IR/RF controller
         self._controller = get_controller(
             self.hass,
-            self._supported_controller,
+            self._controller_name or self._supported_controller,
             self._commands_encoding,
             self._controller_data,
             self._delay)
@@ -165,6 +174,7 @@ class SmartIRClimate(ClimateEntity, RestoreEntity):
         
         if last_state is not None:
             self._hvac_mode = last_state.state
+            self._last_hvac_mode = last_state.state
             self._current_fan_mode = last_state.attributes['fan_mode']
             self._current_swing_mode = last_state.attributes.get('swing_mode')
             self._target_temperature = last_state.attributes['temperature']
@@ -324,12 +334,15 @@ class SmartIRClimate(ClimateEntity, RestoreEntity):
 
     async def async_set_hvac_mode(self, hvac_mode):
         """Set operation mode."""
+        self._last_hvac_mode = self._hvac_mode
         self._hvac_mode = hvac_mode
-        
+
         if not hvac_mode == HVACMode.OFF:
             self._last_on_operation = hvac_mode
 
-        await self.send_command()
+        if self._last_hvac_mode != hvac_mode:
+            await self.send_command()
+        self._last_hvac_mode = self._hvac_mode
         self.async_write_ha_state()
 
     async def async_set_fan_mode(self, fan_mode):
@@ -359,6 +372,13 @@ class SmartIRClimate(ClimateEntity, RestoreEntity):
         else:
             await self.async_set_hvac_mode(self._operation_modes[1])
 
+    def _should_toggle_power(self):
+        hvac_mode = self._hvac_mode
+        last_hvac_mode = self._last_hvac_mode
+        _LOGGER.debug("last state: %s, now: %s", last_hvac_mode, hvac_mode)
+        return (last_hvac_mode == HVACMode.OFF and hvac_mode != HVACMode.OFF) \
+            or (last_hvac_mode != HVACMode.OFF and hvac_mode == HVACMode.OFF)
+
     async def send_command(self):
         async with self._temp_lock:
             try:
@@ -367,6 +387,21 @@ class SmartIRClimate(ClimateEntity, RestoreEntity):
                 fan_mode = self._current_fan_mode
                 swing_mode = self._current_swing_mode
                 target_temperature = '{0:g}'.format(self._target_temperature)
+
+                # Local ESPHome protocol controllers (Electra, Tornado, Sfera).
+                if isinstance(self._controller, ElectraESPHomeController):
+                    await self._controller.send(
+                        operation_mode.lower() != HVACMode.OFF,
+                        self._hvac_mode, self._current_fan_mode,
+                        self._target_temperature,
+                        self._current_swing_mode is not None, False)
+                    return
+                if isinstance(self._controller, (TornadoESPHomeController, SferaESPHomeController)):
+                    await self._controller.send(
+                        self._should_toggle_power(), self._hvac_mode,
+                        self._current_fan_mode, self._target_temperature,
+                        self._current_swing_mode is not None, False)
+                    return
 
                 if operation_mode.lower() == HVACMode.OFF:
                     await self._controller.send(self._commands['off'])

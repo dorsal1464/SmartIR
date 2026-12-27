@@ -20,7 +20,7 @@ from homeassistant.helpers.typing import ConfigType
 _LOGGER = logging.getLogger(__name__)
 
 DOMAIN = 'smartir'
-VERSION = '1.18.4'
+VERSION = '1.18.5'
 MIN_HA_VERSION = '2026.11.0'
 UPDATER_URL = (
     "https://raw.githubusercontent.com/"

@@ -21,7 +21,7 @@ Don't forget to **star** the repository if you had fun!<br><br>
 
 
 ## Installation
-SmartIR 1.18.4 requires **Home Assistant 2026.11.0 or newer**. This minimum is checked when SmartIR starts. Restart Home Assistant after upgrading SmartIR.
+SmartIR 1.18.5 requires **Home Assistant 2026.11.0 or newer**. This minimum is checked when SmartIR starts. Restart Home Assistant after upgrading SmartIR.
 
 ### *Marketplace (Home Assistant 2026.11+)*
 Home Assistant 2026.11 and newer includes the Marketplace under **Settings > Marketplace**. Once SmartIR is listed in the catalog, search for SmartIR and select **Install**.
